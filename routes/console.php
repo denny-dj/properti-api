@@ -11,7 +11,10 @@ Artisan::command('inspire', function () {
 // ---------- Tugas terjadwal (butuh cron: * * * * * php artisan schedule:run) ----------
 
 // Transaksi pending yang melewati batas waktu -> expired (melepas tahanan properti)
-Schedule::command('payments:expire-stale')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('concierge:expire-transactions')->everyFifteenMinutes()->withoutOverlapping();
+
+// Dana desain yang tidak dikonfirmasi pembeli dilepas otomatis setelah ESCROW_AUTO_RELEASE_DAYS hari sejak tautan dikirim.
+Schedule::command('concierge:auto-release-escrow')->hourly()->withoutOverlapping();
 
 // Kebersihan data
 Schedule::command('queue:prune-failed --hours=168')->daily();

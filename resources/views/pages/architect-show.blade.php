@@ -25,16 +25,7 @@
                 </div>
             @endif
 
-            <div class="rounded-2xl border border-gray-200 bg-white p-5">
-                <p class="text-xs uppercase tracking-wide text-gray-400">Arsitek</p>
-                <p class="mt-1 font-semibold text-gray-900">{{ $profile?->business_name ?? $service->architect?->name }}</p>
-                @if ($profile?->city)<p class="text-sm text-gray-500">{{ $profile->city }}</p>@endif
-                @if ($profile?->license_number)<p class="mt-1 text-sm text-gray-600">No. izin/keanggotaan: {{ $profile->license_number }}</p>@endif
-                @if ($profile?->description)<p class="mt-3 text-sm text-gray-700">{{ $profile->description }}</p>@endif
-                @if ($profile?->portfolio_url)
-                    <a href="{{ $profile->portfolio_url }}" target="_blank" rel="noopener nofollow" class="mt-3 inline-block text-sm font-medium text-blue-700 hover:underline">Lihat portofolio &rarr;</a>
-                @endif
-            </div>
+            <x-partner-showcase :profile="$profile" :fallback-name="$service->architect?->name" label="Arsitek" />
         </div>
 
         <aside class="lg:col-span-2">

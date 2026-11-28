@@ -122,7 +122,7 @@ Reverb (opsional, hanya bila klien lain memakai WebSocket; web memakai polling):
 * * * * * cd /var/www/properti && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Menjalankan: `payments:expire-stale` (tiap 15 menit, melepas properti yang tertahan tagihan kedaluwarsa), pembersihan antrean gagal,
+Menjalankan: `concierge:expire-transactions` (tiap 15 menit, menandai tagihan kedaluwarsa dan melepas properti yang tertahan; `payments:expire-stale` tetap tersedia untuk eksekusi manual), `concierge:auto-release-escrow` (tiap jam, melepas dana desain yang tidak dikonfirmasi pembeli dalam `ESCROW_AUTO_RELEASE_DAYS` hari), pembersihan antrean gagal,
 token Sanctum kedaluwarsa, dan token reset password. Tanpa cron, properti bisa tertahan lebih lama dari 24 jam.
 
 ## 8. Midtrans produksi

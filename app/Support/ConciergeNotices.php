@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\PartnerPayout;
+use App\Models\PartnerProfile;
 use App\Models\Transaction;
 use App\Notifications\EventNotification;
 
@@ -60,6 +61,53 @@ final class ConciergeNotices
         $lines[] = 'Bila dana belum masuk dalam 1x24 jam kerja, hubungi admin dengan menyertakan referensi di atas.';
 
         return new EventNotification('Pencairan saldo dicatat', $lines, 'Lihat pesanan desain', route('partner.design-orders'));
+    }
+
+    /** Ke mitra: peringatan keamanan saat rekening pencairan diubah. */
+    public static function bankAccountChanged(PartnerProfile $profile): EventNotification
+    {
+        return new EventNotification(
+            'Rekening pencairan diubah',
+            [
+                'Rekening pencairan pada akun mitra Anda baru saja diubah.',
+                $profile->hasBankAccount()
+                    ? 'Rekening saat ini: '.$profile->bank_name.' '.$profile->maskedAccountNumber().' a.n. '.$profile->bank_account_holder
+                    : 'Rekening pencairan telah dihapus.',
+                'Bila ini bukan Anda, segera ganti kata sandi dan hubungi admin sebelum pencairan berikutnya diproses.',
+            ],
+            'Buka pengaturan profil',
+            route('profile', ['tab' => 'bisnis']),
+        );
+    }
+
+    /** Ke pembeli: dana dilepas otomatis karena tidak ada konfirmasi. */
+    public static function escrowAutoReleasedForBuyer(Transaction $t, int $days): EventNotification
+    {
+        return new EventNotification(
+            'Dana desain dilepas otomatis ke mitra',
+            [
+                "Tautan berkas untuk \"{$t->description}\" sudah {$days} hari tanpa konfirmasi, sehingga dana ".self::rp($t->net_partner_amount).' dilepas otomatis ke mitra.',
+                'Bila ada masalah dengan berkas tersebut, segera hubungi admin agar dapat ditinjau.',
+                'Kode transaksi: '.$t->code,
+            ],
+            'Lihat transaksi',
+            route('transactions.show', $t->code),
+        );
+    }
+
+    /** Ke mitra: dana dilepas otomatis. */
+    public static function escrowAutoReleasedForPartner(Transaction $t, int $days): EventNotification
+    {
+        return new EventNotification(
+            'Dana dilepas otomatis ke saldo Anda',
+            [
+                "Pembeli tidak merespons dalam {$days} hari sejak tautan berkas dikirim untuk \"{$t->description}\".",
+                'Dana '.self::rp($t->net_partner_amount).' kini masuk saldo yang dapat dicairkan.',
+                'Kode transaksi: '.$t->code,
+            ],
+            'Lihat pesanan desain',
+            route('partner.design-orders'),
+        );
     }
 
     /** Ke mitra: dana dilepas. */

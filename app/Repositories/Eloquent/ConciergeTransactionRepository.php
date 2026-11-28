@@ -6,7 +6,9 @@ use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Models\Transaction;
 use App\Repositories\Contracts\ConciergeTransactionRepositoryInterface;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Database\Eloquent\Builder;
 
 class ConciergeTransactionRepository implements ConciergeTransactionRepositoryInterface
@@ -44,6 +46,19 @@ class ConciergeTransactionRepository implements ConciergeTransactionRepositoryIn
         };
 
         return $query->latest('id')->paginate($perPage)->withQueryString();
+    }
+
+    public function lazyDueForAutoRelease(CarbonInterface $cutoff): LazyCollection
+    {
+        return Transaction::query()
+            ->whereIn('type', self::DELIVERABLE_TYPES)
+            ->where('status', TransactionStatus::Paid->value)
+            ->whereNotNull('deliverable_link')
+            ->whereNotNull('deliverable_submitted_at')
+            ->whereNull('client_confirmed_at')
+            ->where('needs_review', false)
+            ->where('deliverable_submitted_at', '<=', $cutoff)
+            ->lazyById(100);
     }
 
     public function countAwaitingDeliverable(int $partnerId): int

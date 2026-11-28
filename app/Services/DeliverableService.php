@@ -12,6 +12,7 @@ use App\Support\ConciergeNotices;
 use App\Support\DeliverableUrl;
 use App\Support\Notifier;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Serah terima berkas desain lewat tautan cloud (hemat storage).
@@ -96,6 +97,55 @@ class DeliverableService
         Notifier::safely(fn () => Notifier::send($updated->payee, ConciergeNotices::deliverableConfirmed($updated)));
 
         return $updated;
+    }
+
+    /**
+     * Rilis otomatis: pembeli tidak mengonfirmasi dalam $days hari sejak tautan dikirim.
+     * Dicek ulang di bawah kunci baris agar aman dari balapan dengan konfirmasi manual. Transaksi yang sedang
+     * ditandai "perlu ditinjau" (sengketa) tidak pernah dilepas otomatis.
+     */
+    public function autoRelease(Transaction $transaction, int $days): bool
+    {
+        $released = DB::transaction(function () use ($transaction, $days) {
+            $locked = $this->transactions->findByCodeForUpdate($transaction->code);
+
+            if (! $locked
+                || ! in_array($locked->type, [TransactionType::ArchitectBlueprint, TransactionType::ArchitectCustomBooking], true)
+                || $locked->status !== TransactionStatus::Paid
+                || $locked->deliverable_link === null
+                || $locked->deliverable_submitted_at === null
+                || $locked->client_confirmed_at !== null
+                || $locked->needs_review
+                || $locked->deliverable_submitted_at->greaterThan(now()->subDays($days))) {
+                return null;
+            }
+
+            /** @var Transaction $locked */
+            $locked = $this->transactions->update($locked, ['client_confirmed_at' => now()]);
+
+            return $locked;
+        });
+
+        if (! $released) {
+            return false;
+        }
+
+        Log::info('escrow.auto_released', [
+            'code' => $released->code,
+            'buyer_id' => $released->user_id,
+            'partner_id' => $released->payee_id,
+            'amount' => (float) $released->amount,
+            'net_partner_amount' => (float) $released->net_partner_amount,
+            'link_sent_at' => $released->deliverable_submitted_at?->toIso8601String(),
+            'after_days' => $days,
+        ]);
+
+        Notifier::safely(function () use ($released, $days) {
+            Notifier::send($released->payer, ConciergeNotices::escrowAutoReleasedForBuyer($released, $days));
+            Notifier::send($released->payee, ConciergeNotices::escrowAutoReleasedForPartner($released, $days));
+        });
+
+        return true;
     }
 
     private function lock(Transaction $transaction): Transaction

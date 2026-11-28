@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Enums\VerificationStatus;
 use App\Exceptions\ApiException;
 use App\Models\User;
+use App\Support\ConciergeNotices;
 use App\Support\ImageUploader;
+use App\Support\Notifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -80,7 +82,7 @@ class ProfileService
     }
 
     /**
-     * @return array{reverify: bool}
+     * @return array{reverify: bool, bank_changed: bool}
      */
     public function updatePartnerProfile(User $user, array $data, ?UploadedFile $logo = null): array
     {
@@ -95,6 +97,21 @@ class ProfileService
             'license_number' => $this->nullable($data['license_number'] ?? null),
             'portfolio_url' => $this->nullable($data['portfolio_url'] ?? null),
         ];
+
+        // Rekening pencairan: nomor disimpan sebagai digit saja; perubahan dicatat waktunya untuk pengawasan admin.
+        $digits = preg_replace('/\D/', '', (string) ($data['bank_account_number'] ?? ''));
+        $bank = [
+            'bank_name' => $this->nullable($data['bank_name'] ?? null),
+            'bank_account_number' => $digits !== '' ? $digits : null,
+            'bank_account_holder' => $this->nullable($data['bank_account_holder'] ?? null),
+        ];
+        $bankChanged = collect($bank)->contains(fn ($value, $key) => (string) $profile->{$key} !== (string) $value);
+
+        $payload += $bank;
+
+        if ($bankChanged) {
+            $payload['bank_account_updated_at'] = now();
+        }
 
         $before = $profile->only(['business_name', 'license_number']);
         $identityChanged = $before['business_name'] !== $payload['business_name'] || $before['license_number'] !== $payload['license_number'];
@@ -127,6 +144,15 @@ class ProfileService
             $this->images->delete($oldLogo);
         }
 
+        if ($bankChanged) {
+            $profile->refresh();
+
+            // Peringatan keamanan ke pemilik akun (mis. akun dibajak lalu rekening dialihkan).
+            Notifier::safely(fn () => Notifier::send($user, ConciergeNotices::bankAccountChanged($profile)));
+
+            Log::info('partner.bank_account_changed', ['user_id' => $user->id, 'masked' => $profile->maskedAccountNumber()]); // nomor lengkap tidak pernah dicatat
+        }
+
         // Jejak audit: nama usaha & nomor izin menentukan identitas mitra yang diverifikasi admin.
         Log::info('partner.profile_updated', [
             'user_id' => $user->id,
@@ -135,7 +161,7 @@ class ProfileService
             'reverify' => $reverify,
         ]);
 
-        return ['reverify' => $reverify];
+        return ['reverify' => $reverify, 'bank_changed' => $bankChanged];
     }
 
     public function removeLogo(User $user): void

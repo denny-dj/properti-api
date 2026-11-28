@@ -233,6 +233,20 @@ class PreflightCommand extends Command
         config('concierge.legacy_ui', true)
             ? $this->caution('Mode concierge', 'CONCIERGE_LEGACY_UI=true: chat langsung, konsultasi per jam, dan bayar mandiri masih aktif. Atur false bila seluruh minat harus lewat admin.')
             : $this->pass('Mode concierge', 'murni: minat diarahkan ke WhatsApp admin');
+
+        $legal = (array) config('concierge.legal', []);
+        $empty = array_keys(array_filter([
+            'LEGAL_COMPANY_NAME' => $legal['company_name'] ?? null,
+            'LEGAL_COMPANY_ADDRESS' => $legal['company_address'] ?? null,
+            'LEGAL_CONTACT_EMAIL' => $legal['contact_email'] ?? null,
+        ], fn ($value) => blank($value)));
+
+        if ($empty === [] && empty($legal['draft_notice'])) {
+            $this->pass('Halaman legal', 'identitas perusahaan terisi dan penanda draf dimatikan');
+        } else {
+            $todo = array_merge($empty ? ['isi '.implode(', ', $empty)] : [], ! empty($legal['draft_notice']) ? ['matikan LEGAL_DRAFT_NOTICE setelah teks ditinjau penasihat hukum'] : []);
+            $this->caution('Halaman legal', 'Belum siap dipublikasikan: '.implode('; ', $todo).'.');
+        }
     }
 
     private function checkAccounts(): void

@@ -3,7 +3,9 @@
 namespace App\Repositories\Contracts;
 
 use App\Models\Transaction;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\LazyCollection;
 
 /** Kueri khusus transaksi concierge (invoice portofolio, saldo mitra, pendapatan). */
 interface ConciergeTransactionRepositoryInterface
@@ -19,6 +21,14 @@ interface ConciergeTransactionRepositoryInterface
      * Tahap: unpaid | awaiting_link | awaiting_confirmation | released | null (semua).
      */
     public function paginateDesignOrders(int $partnerId, ?string $stage = null, int $perPage = 10): LengthAwarePaginator;
+
+    /**
+     * Transaksi desain lunas yang tautannya dikirim sebelum $cutoff dan belum dikonfirmasi pembeli
+     * (kecuali yang ditandai perlu ditinjau).
+     *
+     * @return LazyCollection<int, Transaction>
+     */
+    public function lazyDueForAutoRelease(CarbonInterface $cutoff): LazyCollection;
 
     /** Pesanan lunas yang tautan berkasnya belum dikirim mitra. */
     public function countAwaitingDeliverable(int $partnerId): int;

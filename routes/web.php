@@ -35,6 +35,11 @@ Route::view('/kpr', 'pages.kpr')->name('kpr');
 Route::view('/portofolio', 'pages.portfolios')->name('portfolios.index');
 Route::get('/portofolio/{slug}', [PortfolioPageController::class, 'show'])->name('portfolios.show');
 Route::get('/cara-kerja', HowItWorksController::class)->name('how-it-works');
+
+// Halaman legal & kepatuhan payment gateway
+Route::view('/syarat-ketentuan', 'pages.legal.terms')->name('legal.terms');
+Route::view('/kebijakan-privasi', 'pages.legal.privacy')->name('legal.privacy');
+Route::view('/kebijakan-refund', 'pages.legal.refund')->name('legal.refund');
 // Tombol "Tanya Admin" pada kartu & hero: catat prospek lalu buka WhatsApp admin (POST + CSRF, tanpa efek samping lewat GET)
 Route::post('/konsultasi', ConciergeRedirectController::class)->middleware('throttle:10,1')->name('concierge.redirect');
 Route::get('/promo/{id}', PromoClickController::class)->whereNumber('id')->middleware('throttle:60,1')->name('promo.click');

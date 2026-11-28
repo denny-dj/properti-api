@@ -18,6 +18,7 @@ class PartnerProfile extends Model
     protected $fillable = [
         'user_id', 'partner_type', 'business_name', 'description', 'business_phone',
         'address', 'city', 'license_number', 'portfolio_url', 'logo',
+        'bank_name', 'bank_account_number', 'bank_account_holder', 'bank_account_updated_at',
         'verification_status', 'verified_by', 'verified_at', 'rejection_reason',
     ];
 
@@ -27,6 +28,7 @@ class PartnerProfile extends Model
             'partner_type' => PartnerType::class,
             'verification_status' => VerificationStatus::class,
             'verified_at' => 'datetime',
+            'bank_account_updated_at' => 'datetime',
         ];
     }
 
@@ -55,6 +57,26 @@ class PartnerProfile extends Model
     public function hasCustomLogo(): bool
     {
         return filled($this->logo);
+    }
+
+    /** Rekening pencairan lengkap (bank, nomor, dan nama pemilik). */
+    public function hasBankAccount(): bool
+    {
+        return filled($this->bank_name) && filled($this->bank_account_number) && filled($this->bank_account_holder);
+    }
+
+    /** Nomor rekening dengan digit awal disamarkan, mis. ******7890. Null bila belum ada. */
+    public function maskedAccountNumber(): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $this->bank_account_number);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        $visible = min(4, strlen($digits));
+
+        return str_repeat('*', strlen($digits) - $visible).substr($digits, -$visible);
     }
 
     public function isApproved(): bool

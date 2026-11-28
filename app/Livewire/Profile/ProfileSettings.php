@@ -7,6 +7,7 @@ use App\Exceptions\ApiException;
 use App\Models\PartnerProfile;
 use App\Services\ProfileService;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -47,6 +48,15 @@ class ProfileSettings extends Component
     public string $license_number = '';
 
     public string $portfolio_url = '';
+
+    public string $bank_name = '';
+
+    public string $bank_account_number = '';
+
+    public string $bank_account_holder = '';
+
+    /** Wajib diisi hanya bila data rekening berubah. */
+    public string $bankPassword = '';
 
     public $logo = null;
 
@@ -189,7 +199,13 @@ class ProfileSettings extends Component
         $this->business_phone = trim($this->business_phone);
         $this->portfolio_url = trim($this->portfolio_url);
 
-        $this->validate([
+        $this->bank_name = trim($this->bank_name);
+        $this->bank_account_number = trim($this->bank_account_number);
+        $this->bank_account_holder = trim($this->bank_account_holder);
+
+        $bankChanged = $this->bankDraftDiffers($user->partnerProfile);
+
+        $this->validate($this->bankRules($bankChanged) + [
             'business_name' => ['required', 'string', 'min:2', 'max:150'],
             'business_phone' => ['nullable', 'string', 'regex:/^[0-9+\-\s()]{8,20}$/'],
             'city' => ['nullable', 'string', 'max:100'],
@@ -201,7 +217,7 @@ class ProfileSettings extends Component
         ], [
             'business_phone.regex' => 'Format nomor telepon bisnis tidak valid (contoh: 021 5551234).',
             'portfolio_url.url' => 'Tautan portofolio harus berupa alamat http:// atau https:// yang valid.',
-        ] + $this->imageMessages('logo'), [
+        ] + $this->bankMessages() + $this->imageMessages('logo'), [
             'business_name' => 'nama usaha',
             'business_phone' => 'telepon bisnis',
             'city' => 'kota',
@@ -209,6 +225,9 @@ class ProfileSettings extends Component
             'description' => 'deskripsi',
             'license_number' => 'nomor registrasi',
             'portfolio_url' => 'tautan portofolio',
+            'bank_name' => 'nama bank',
+            'bank_account_number' => 'nomor rekening',
+            'bank_account_holder' => 'nama pemilik rekening',
         ]);
 
         try {
@@ -220,6 +239,9 @@ class ProfileSettings extends Component
                 'description' => $this->description,
                 'license_number' => $this->license_number,
                 'portfolio_url' => $this->portfolio_url,
+                'bank_name' => $this->bank_name,
+                'bank_account_number' => $this->bank_account_number,
+                'bank_account_holder' => $this->bank_account_holder,
             ], $this->logo);
         } catch (ApiException $e) {
             $this->addError('logo', $e->getMessage());
@@ -227,10 +249,73 @@ class ProfileSettings extends Component
             return;
         }
 
-        $this->reset('logo');
+        $this->reset('logo', 'bankPassword');
+        $this->fillBusiness(auth()->user()->fresh()->partnerProfile); // nomor rekening tampil sebagai digit bersih
         $this->businessNotice = $result['reverify']
             ? 'Perubahan disimpan. Karena nama usaha atau nomor registrasi berubah, akun mitra Anda ditinjau ulang oleh admin sebelum dapat dipakai kembali.'
-            : 'Profil bisnis berhasil disimpan.';
+            : ($result['bank_changed']
+                ? 'Profil bisnis dan rekening pencairan berhasil disimpan. Kami mengirim email pemberitahuan ke Anda.'
+                : 'Profil bisnis berhasil disimpan.');
+    }
+
+    /** Draf rekening berbeda dari yang tersimpan (menentukan perlunya konfirmasi kata sandi). */
+    #[Computed]
+    public function bankChanged(): bool
+    {
+        return $this->bankDraftDiffers(auth()->user()?->partnerProfile);
+    }
+
+    private function bankDraftDiffers(?PartnerProfile $profile): bool
+    {
+        if (! $profile) {
+            return false;
+        }
+
+        $draft = [trim($this->bank_name), preg_replace('/\D/', '', $this->bank_account_number), trim($this->bank_account_holder)];
+        $stored = [(string) $profile->bank_name, preg_replace('/\D/', '', (string) $profile->bank_account_number), (string) $profile->bank_account_holder];
+
+        return $draft !== $stored;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function bankRules(bool $bankChanged): array
+    {
+        // Rekening bersifat satu paket: bila salah satu diisi, ketiganya wajib.
+        $presence = (filled($this->bank_name) || filled($this->bank_account_number) || filled($this->bank_account_holder))
+            ? 'required'
+            : 'nullable';
+
+        $rules = [
+            'bank_name' => [$presence, 'string', 'max:100'],
+            'bank_account_number' => [$presence, 'string', 'max:50', 'regex:/^[0-9\-\s]+$/', function (string $attribute, mixed $value, \Closure $fail) {
+                $length = strlen((string) preg_replace('/\D/', '', (string) $value));
+
+                if ($length < 6 || $length > 30) {
+                    $fail('Nomor rekening harus terdiri dari 6 sampai 30 digit.');
+                }
+            }],
+            'bank_account_holder' => [$presence, 'string', 'max:150', 'regex:/^[\pL\pN\s.,\'&()\-]+$/u'],
+        ];
+
+        if ($bankChanged) {
+            $rules['bankPassword'] = ['required', 'current_password'];
+        }
+
+        return $rules;
+    }
+
+    /** @return array<string, string> */
+    private function bankMessages(): array
+    {
+        return [
+            'bank_name.required' => 'Nama bank wajib diisi bila Anda mengisi rekening.',
+            'bank_account_number.required' => 'Nomor rekening wajib diisi bila Anda mengisi rekening.',
+            'bank_account_number.regex' => 'Nomor rekening hanya boleh berisi angka dan tanda strip.',
+            'bank_account_holder.required' => 'Nama pemilik rekening wajib diisi bila Anda mengisi rekening.',
+            'bank_account_holder.regex' => 'Nama pemilik rekening mengandung karakter yang tidak diizinkan.',
+            'bankPassword.required' => 'Masukkan kata sandi Anda untuk mengubah rekening pencairan.',
+            'bankPassword.current_password' => 'Kata sandi salah.',
+        ];
     }
 
     public function removeLogo(): void
@@ -291,6 +376,9 @@ class ProfileSettings extends Component
         $this->description = (string) $profile->description;
         $this->license_number = (string) $profile->license_number;
         $this->portfolio_url = (string) $profile->portfolio_url;
+        $this->bank_name = (string) $profile->bank_name;
+        $this->bank_account_number = (string) $profile->bank_account_number;
+        $this->bank_account_holder = (string) $profile->bank_account_holder;
     }
 
     /** @return array<int, string> */
